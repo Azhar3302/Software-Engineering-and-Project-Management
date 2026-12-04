@@ -1,17 +1,33 @@
-# Spring Boot Cognitive Skills Assessment — Solutions
+# Spring Boot Cognitive Skills Assessment
+
+**Name:** Azharul Islam  
+**Student ID:** IT-24031  
+**Course Code:** ICT_3107  
+**Course Name:** Software Engineering Project Management  
 
 ---
 
-## Q1. Framework Basics (Main Class)
+### Q1. Framework Basics (Main Class)
 
-### Errors Identified
-1. **Missing `@SpringBootApplication` annotation:** The main class lacks `@SpringBootApplication` (which combines `@Configuration`, `@EnableAutoConfiguration`, and `@ComponentScan`). Without it, Spring Boot will not trigger auto-configuration or scan for components/beans in the package.
-2. **Missing `args` parameter in `SpringApplication.run(...)`:** While `SpringApplication.run(Class<?>, String...)` technically compiles without `args` due to varargs, omitting `args` prevents command-line arguments from being passed into the Spring `Environment`.
-3. **Missing imports:** `org.springframework.boot.SpringApplication` and `org.springframework.boot.autoconfigure.SpringBootApplication` are not imported.
+**Question:**
+```java
+package com.example.demo;
 
-### How to Fix
-Annotate the class with `@SpringBootApplication` and pass `args` to `SpringApplication.run()`:
+public class DemoApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(DemoApplication.class);
+    }
+}
+```
+Find the errors. Why will this app fail to start as a Spring Boot application?
 
+**Answer:**
+* **Errors:**
+  1. **Missing `@SpringBootApplication` annotation:** Without `@SpringBootApplication` on `DemoApplication`, Spring Boot does not trigger auto-configuration or component scanning, so it runs as a plain Java class and exits immediately instead of starting the embedded web server.
+  2. **Missing `args` in `SpringApplication.run()`:** `SpringApplication.run(DemoApplication.class)` omits the `args` parameter, preventing command-line arguments from being passed to the Spring context.
+  3. **Missing imports:** `SpringApplication` and `@SpringBootApplication` are not imported.
+
+* **Fixed Code:**
 ```java
 package com.example.demo;
 
@@ -28,24 +44,39 @@ public class DemoApplication {
 
 ---
 
-## Q2. Annotation: Stereotypes
+### Q2. Annotation: Stereotypes
 
-### Errors Identified
-1. **Misuse of `@Repository` on `OrderService`:** `OrderService` is a business/service-layer class and should be annotated with `@Service` rather than `@Repository` (which is intended for persistence/DAO classes and enables persistence exception translation).
-2. **Missing stereotype annotation on `OrderRepository`:** `OrderRepository` has no Spring stereotype annotation (`@Repository` or `@Component`), so Spring's component scan does not register it as a bean in the ApplicationContext. Consequently, injecting it into `OrderService` fails at startup with a `NoSuchBeanDefinitionException`.
+**Question:**
+```java
+@Repository
+public class OrderService {
 
-### How to Fix
-Use `@Service` on `OrderService` and `@Repository` on `OrderRepository` (and prefer constructor injection over field injection):
+    @Autowired
+    private OrderRepository orderRepository;
 
+    public List<Order> findAll() {
+        return orderRepository.findAll();
+    }
+}
+
+public class OrderRepository {
+    public List<Order> findAll() { return new ArrayList<>(); }
+}
+```
+Identify the annotation misuse and why `OrderRepository` cannot be injected. How to fix?
+
+**Answer:**
+* **Errors:**
+  1. **Wrong stereotype on `OrderService`:** `OrderService` is annotated with `@Repository` instead of `@Service`. `@Repository` is meant for the persistence layer (and enables data-access exception translation), whereas `@Service` marks business logic components.
+  2. **Missing annotation on `OrderRepository`:** `OrderRepository` has no stereotype annotation (`@Repository` or `@Component`), so Spring component scanning ignores it and never creates a bean for it in the IoC container. As a result, `@Autowired` in `OrderService` fails with `NoSuchBeanDefinitionException`.
+
+* **Fixed Code:**
 ```java
 @Service
 public class OrderService {
 
-    private final OrderRepository orderRepository;
-
-    public OrderService(OrderRepository orderRepository) {
-        this.orderRepository = orderRepository;
-    }
+    @Autowired
+    private OrderRepository orderRepository;
 
     public List<Order> findAll() {
         return orderRepository.findAll();
@@ -54,25 +85,37 @@ public class OrderService {
 
 @Repository
 public class OrderRepository {
-    public List<Order> findAll() { 
-        return new ArrayList<>(); 
+    public List<Order> findAll() {
+        return new ArrayList<>();
     }
 }
 ```
 
 ---
 
-## Q3. Dependency Injection
+### Q3. Dependency Injection
 
-### Runtime Error & Cause
-* **Error:** `NullPointerException` (wrapped inside `BeanCreationException` during application startup).
-* **Cause:** In Java, a class's constructor runs **before** Spring performs field injection (`@Autowired`). When `PaymentService()` executes `gateway.init()`, the `gateway` field is still `null`.
+**Question:**
+```java
+@Service
+public class PaymentService {
 
-### Two Ways to Fix
+    @Autowired
+    private PaymentGateway gateway;
 
-#### Fix 1: Constructor Injection (Recommended)
-Spring injects the dependency directly into the constructor parameters before the constructor body executes:
+    public PaymentService() {
+        gateway.init();
+    }
+}
+```
+What runtime error occurs, and why? Give TWO ways to fix it (hint: constructor injection, lifecycle callback).
 
+**Answer:**
+* **Runtime Error & Cause:**
+  * A `NullPointerException` occurs when Spring instantiates `PaymentService`.
+  * In Java, the constructor executes *before* Spring performs field injection (`@Autowired`). At the moment `PaymentService()` runs, `gateway` is still `null`, so calling `gateway.init()` throws a `NullPointerException`.
+
+* **Fix 1 — Constructor Injection:**
 ```java
 @Service
 public class PaymentService {
@@ -86,12 +129,8 @@ public class PaymentService {
 }
 ```
 
-#### Fix 2: Lifecycle Callback (`@PostConstruct`)
-Keep field injection (or setter injection) and move the initialization logic to a method annotated with `@PostConstruct`, which Spring executes *after* all dependencies have been injected:
-
+* **Fix 2 — Lifecycle Callback (`@PostConstruct`):**
 ```java
-import jakarta.annotation.PostConstruct;
-
 @Service
 public class PaymentService {
 
@@ -107,15 +146,39 @@ public class PaymentService {
 
 ---
 
-## Q4. Dependency Injection: Ambiguity
+### Q4. Dependency Injection: Ambiguity
 
-### Startup Exception & Cause
-* **Exception:** `NoUniqueBeanDefinitionException` (wrapped in `UnsatisfiedDependencyException`).
-* **Cause:** Both `EmailNotifier` and `SmsNotifier` implement `Notifier` and are registered as Spring beans (`@Component`). When Spring tries to autowire `Notifier` by type into `AlertService`, it finds two matching candidates and cannot decide which one to inject.
+**Question:**
+```java
+public interface Notifier { void send(String msg); }
 
-### Two Ways to Fix
+@Component
+public class EmailNotifier implements Notifier {
+    public void send(String msg) { /* email */ }
+}
 
-#### Fix 1: Use `@Qualifier` to specify the exact bean name
+@Component
+public class SmsNotifier implements Notifier {
+    public void send(String msg) { /* sms */ }
+}
+
+@Service
+public class AlertService {
+    private final Notifier notifier;
+
+    public AlertService(Notifier notifier) {
+        this.notifier = notifier;
+    }
+}
+```
+What exception is thrown at startup? Explain the cause and provide TWO fixes.
+
+**Answer:**
+* **Exception & Cause:**
+  * `NoUniqueBeanDefinitionException` (wrapped inside `UnsatisfiedDependencyException`) is thrown at startup.
+  * Both `EmailNotifier` and `SmsNotifier` implement `Notifier` and are registered as Spring beans via `@Component`. Because two candidate beans match the `Notifier` type in `AlertService`, Spring cannot decide which bean to inject.
+
+* **Fix 1 — Use `@Qualifier`:**
 ```java
 @Service
 public class AlertService {
@@ -127,7 +190,7 @@ public class AlertService {
 }
 ```
 
-#### Fix 2: Mark one implementation as `@Primary`
+* **Fix 2 — Use `@Primary` on the default implementation:**
 ```java
 @Component
 @Primary
@@ -135,50 +198,82 @@ public class EmailNotifier implements Notifier {
     public void send(String msg) { /* email */ }
 }
 ```
-*(Alternatively, naming the constructor parameter `emailNotifier` or `smsNotifier` also resolves ambiguity via parameter name matching.)*
 
 ---
 
-## Q5. IoC: Bean Configuration
+### Q5. IoC: Bean Configuration
 
-### Violation & Explanation
-* **IoC Violation:** `ReportService` manually instantiates `AppConfig` using `new AppConfig().dataSource()` instead of letting the Spring IoC container manage and inject the `DataSource` bean.
-* **Why it bypasses the container / creates multiple instances:**
-  * `@Bean` methods only enforce singleton scope when invoked through Spring's CGLIB-enhanced configuration proxy managed by the ApplicationContext.
-  * Calling `new AppConfig().dataSource()` directly invokes a plain Java method outside Spring's lifecycle, bypassing dependency injection, AOP proxies, lifecycle callbacks, and singleton caching—creating a brand-new `HikariDataSource` (and new connection pool) on every call to `run()`.
+**Question:**
+```java
+@Configuration
+public class AppConfig {
 
-### How to Fix
-Inject the container-managed `DataSource` bean directly into `ReportService`:
+    @Bean
+    public DataSource dataSource() {
+        return new HikariDataSource();
+    }
+}
 
+@Service
+public class ReportService {
+    public void run() {
+        DataSource ds = new AppConfig().dataSource();
+        // use ds
+    }
+}
+```
+Explain what violates the IoC principle here, and how to correct it. Why might this create multiple instances / bypass the container?
+
+**Answer:**
+* **IoC Violation & Cause:**
+  * Manually calling `new AppConfig().dataSource()` violates Inversion of Control because `ReportService` instantiates and manages its own dependency instead of letting the Spring container inject it.
+  * Instantiating `AppConfig` with `new` creates a plain Java object rather than using Spring's CGLIB-enhanced configuration proxy. Every call to `run()` bypasses the Spring container and constructs a brand new `HikariDataSource` connection pool instead of reusing the singleton bean managed by Spring, causing resource and connection leaks.
+
+* **Fixed Code:**
 ```java
 @Service
 public class ReportService {
 
-    private final DataSource dataSource;
+    private final DataSource ds;
 
-    public ReportService(DataSource dataSource) {
-        this.dataSource = dataSource;
+    public ReportService(DataSource ds) {
+        this.ds = ds;
     }
 
     public void run() {
-        // use this.dataSource
+        // use ds
     }
 }
 ```
 
 ---
 
-## Q6. JPA: Entity Mapping
+### Q6. JPA: Entity Mapping
 
-### Errors Identified
-1. **Syntax Error (Missing Semicolon):** `private String email` is missing a trailing semicolon (`;`).
-2. **Missing Primary Key (`@Id`):** Every JPA `@Entity` must define a primary key field annotated with `@Id` (usually paired with `@GeneratedValue`). Without `@Id`, JPA throws an `AnnotationException` ("No identifier specified for entity").
-3. **Missing Getters/Setters (and/or `@GeneratedValue`):** Without getters and setters, JPA providers (depending on access strategy) and JSON serializers (like Jackson) cannot read or populate entity properties properly. Additionally, `id` lacks `@GeneratedValue(strategy = GenerationType.IDENTITY)` for automatic key generation.
-
-### How to Fix
+**Question:**
 ```java
-import jakarta.persistence.*;
+@Entity
+public class Student {
 
+    private Long id;
+    private String name;
+
+    @Column(name = "email")
+    private String email
+
+    public Student() {}
+}
+```
+Find AT LEAST THREE errors (syntax and JPA-related). How to fix?
+
+**Answer:**
+* **Errors:**
+  1. **Syntax error:** Missing semicolon (`;`) at the end of `private String email`.
+  2. **Missing `@Id` annotation:** Every JPA `@Entity` must define a primary key field annotated with `@Id` (usually paired with `@GeneratedValue`), otherwise Hibernate throws `AnnotationException: Entity 'Student' has no identifier`.
+  3. **Missing getters and setters:** Standard getters and setters are missing, which JPA/Hibernate and serialization libraries (such as Jackson) rely on to access and populate entity properties.
+
+* **Fixed Code:**
+```java
 @Entity
 public class Student {
 
@@ -193,7 +288,6 @@ public class Student {
 
     public Student() {}
 
-    // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -207,36 +301,59 @@ public class Student {
 
 ---
 
-## Q7. JPA: Repository
+### Q7. JPA: Repository
 
-### Errors Identified
-1. **`class` instead of `interface`:** Spring Data JPA repositories must be declared as `interface`s so Spring Data can dynamically generate the proxy implementation at runtime.
-2. **Incorrect Generics on `JpaRepository`:** `JpaRepository<T, ID>` requires **two** type parameters: the entity type (`Student`) and its primary key type (`Long`). Only one (`<Student>`) was provided.
-3. **Mismatched Derived Query Parameters:** The method `findByNameAndAge` specifies two conditions (`Name` and `Age`), so it requires **two** parameters (`String name, Integer age`), not just `String name`.
-4. **Redundant `@Repository` annotation:** Interfaces extending `JpaRepository` are automatically detected and registered as beans by Spring Data JPA, making `@Repository` unnecessary (though harmless if valid).
-
-### How to Fix
+**Question:**
 ```java
-import org.springframework.data.jpa.repository.JpaRepository;
-import java.util.List;
+@Repository
+public class StudentRepository extends JpaRepository<Student> {
 
+    List<Student> findByNameAndAge(String name);
+}
+```
+Identify the errors (consider: class vs. interface, generics, derived query method parameters). Rewrite correctly.
+
+**Answer:**
+* **Errors:**
+  1. **`class` instead of `interface`:** Spring Data JPA repositories must be declared as an `interface` so Spring can generate the proxy implementation at runtime, not a concrete `class`.
+  2. **Incomplete generics on `JpaRepository`:** `JpaRepository<T, ID>` requires two type arguments—the entity type and the primary key type (`JpaRepository<Student, Long>`).
+  3. **Missing method parameter:** The derived query method `findByNameAndAge` specifies two properties (`Name` and `Age`), so it requires two arguments (`String name, int age`) rather than one. (`@Repository` is also redundant on interfaces extending `JpaRepository`.)
+
+* **Fixed Code:**
+```java
 public interface StudentRepository extends JpaRepository<Student, Long> {
 
-    List<Student> findByNameAndAge(String name, Integer age);
+    List<Student> findByNameAndAge(String name, int age);
 }
 ```
 
 ---
 
-## Q8. JDBC
+### Q8. JDBC
 
-### Two Major Problems
-1. **Security Vulnerability (SQL Injection):** Concatenating user input directly into the SQL string (`"... WHERE city = '" + city + "'"`) allows attackers to inject arbitrary SQL commands (e.g., `' OR '1'='1`).
-2. **Resource Leaks:** `Connection`, `Statement`, and `ResultSet` are never closed in a `finally` block or a `try-with-resources` statement. This exhausts database connections and memory under load.
+**Question:**
+```java
+public List<String> getNames(String city) throws SQLException {
+    Connection conn = DriverManager.getConnection(url, user, pass);
+    Statement stmt = conn.createStatement();
+    ResultSet rs = stmt.executeQuery(
+        "SELECT name FROM users WHERE city = '" + city + "'");
 
-### How to Fix
+    List<String> names = new ArrayList<>();
+    while (rs.next()) {
+        names.add(rs.getString("name"));
+    }
+    return names;
+}
+```
+Identify TWO major problems (security and resource management). Rewrite using safe practices (or Spring's `JdbcTemplate`).
 
-#### Option 1: Safe Raw JDBC (`PreparedStatement` + `try-with-resources`)
+**Answer:**
+* **Problems:**
+  1. **SQL Injection Vulnerability (Security):** Concatenating user input `city` directly into the SQL query string allows attackers to inject arbitrary SQL commands (e.g., `' OR '1'='1`).
+  2. **Resource Leak (Resource Management):** `Connection`, `Statement`, and `ResultSet` are never closed, causing database connections and cursors to leak and eventually exhaust the connection pool.
+
+* **Fixed Code (Parameterized `PreparedStatement` with `try-with-resources`):**
 ```java
 public List<String> getNames(String city) throws SQLException {
     String sql = "SELECT name FROM users WHERE city = ?";
@@ -257,46 +374,57 @@ public List<String> getNames(String city) throws SQLException {
 }
 ```
 
-#### Option 2: Using Spring's `JdbcTemplate` (Recommended in Spring Boot)
-`JdbcTemplate` automatically handles parameterized queries and closes all JDBC resources:
-
+* **Alternative (Using Spring `JdbcTemplate`):**
 ```java
-@Repository
-public class UserDao {
-
-    private final JdbcTemplate jdbcTemplate;
-
-    public UserDao(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
-    }
-
-    public List<String> getNames(String city) {
-        String sql = "SELECT name FROM users WHERE city = ?";
-        return jdbcTemplate.queryForList(sql, String.class, city);
-    }
+public List<String> getNames(String city) {
+    return jdbcTemplate.queryForList(
+        "SELECT name FROM users WHERE city = ?",
+        String.class,
+        city
+    );
 }
 ```
 
 ---
 
-## Q9. REST API: Controller
+### Q9. REST API: Controller
 
-### Errors Identified
-1. **`@Controller` instead of `@RestController`:** `@Controller` expects methods to return view names (e.g., Thymeleaf/JSP templates) unless annotated with `@ResponseBody`. Returning `User` objects without `@ResponseBody` causes Spring MVC to look for a view named after the request path, resulting in a `404` or `Circular view path` error instead of serializing JSON.
-2. **Missing `@PathVariable` on `getUser(Long id)`:** Without `@PathVariable`, Spring treats `id` as a query parameter (`?id=5`) rather than extracting `5` from `/api/users/5`, so `id` will be `null`.
-3. **Missing `@RequestBody` on `create(User user)`:** Without `@RequestBody`, Spring attempts to bind form/query parameters to `User` instead of deserializing the incoming JSON request body, leaving all fields on `user` as `null`.
+**Question:**
+```java
+@Controller
+@RequestMapping("/api/users")
+public class UserController {
 
-### How to Fix
+    @Autowired
+    private UserService userService;
+
+    @GetMapping("/{id}")
+    public User getUser(Long id) {
+        return userService.findById(id);
+    }
+
+    @PostMapping
+    public User create(User user) {
+        return userService.save(user);
+    }
+}
+```
+Find the errors. Why will `GET /api/users/5` and `POST /api/users` (JSON body) not behave as expected?
+
+**Answer:**
+* **Errors:**
+  1. **`@Controller` instead of `@RestController`:** `@Controller` assumes handler methods return a view template name unless annotated with `@ResponseBody`. Returning a `User` object causes Spring MVC to look for a view named `api/users/...` and fail instead of serializing `User` to JSON.
+  2. **Missing `@PathVariable` in `getUser`:** Without `@PathVariable Long id`, Spring does not extract `{id}` from `/api/users/5`. Instead, it looks for a query parameter named `id`, passing `null` into `findById(null)`.
+  3. **Missing `@RequestBody` in `create`:** Without `@RequestBody User user`, Spring attempts to bind form/query parameters rather than deserializing the incoming JSON payload, resulting in a `User` object with `null` fields.
+
+* **Fixed Code:**
 ```java
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
-    private final UserService userService;
-
-    public UserController(UserService userService) {
-        this.userService = userService;
-    }
+    @Autowired
+    private UserService userService;
 
     @GetMapping("/{id}")
     public User getUser(@PathVariable Long id) {
@@ -312,26 +440,45 @@ public class UserController {
 
 ---
 
-## Q10. REST API: HTTP Semantics and Error Handling
+### Q10. REST API: HTTP Semantics and Error Handling
 
-### Three Design / Code Problems
-1. **Unsafe `.get()` on `Optional`:** Calling `repo.findById(id).get()` throws an unhandled `NoSuchElementException` (resulting in an HTTP `500 Internal Server Error`) if the product does not exist, instead of returning an HTTP `404 Not Found`.
-2. **Improper HTTP Method & Verb-Based URI for Deletion:** Using `@PostMapping("/delete/{id}")` violates RESTful conventions. Deletion should use the HTTP `DELETE` method (`@DeleteMapping("/{id}")`) on the resource URI rather than embedding an action verb (`/delete`) in the URL.
-3. **Inappropriate HTTP Response Status Codes & Payloads:**
-   * `GET` does not return `404 Not Found` when missing.
-   * `DELETE` returns HTTP `200 OK` with a plain string `"deleted"` instead of the standard `204 No Content` (or `404 Not Found` if the ID does not exist).
-
-### How to Fix
+**Question:**
 ```java
 @RestController
 @RequestMapping("/api/products")
 public class ProductController {
 
-    private final ProductRepository repo;
+    @Autowired
+    private ProductRepository repo;
 
-    public ProductController(ProductRepository repo) {
-        this.repo = repo;
+    @GetMapping("/{id}")
+    public Product get(@PathVariable Long id) {
+        return repo.findById(id).get();
     }
+
+    @PostMapping("/delete/{id}")
+    public String delete(@PathVariable Long id) {
+        repo.deleteById(id);
+        return "deleted";
+    }
+}
+```
+Identify THREE design/code problems (hint: `Optional` handling, HTTP method/URI convention, response status codes). Rewrite properly.
+
+**Answer:**
+* **Problems:**
+  1. **Unsafe `Optional.get()`:** Calling `repo.findById(id).get()` without checking if a value is present throws `NoSuchElementException` (causing an unhandled `500 Internal Server Error`) when the ID does not exist instead of returning `404 Not Found`.
+  2. **Non-RESTful HTTP method and URI:** Using `@PostMapping("/delete/{id}")` places a verb (`delete`) in the URI path and uses `POST` instead of the standard HTTP `DELETE` method (`@DeleteMapping("/{id}")`) on the resource URI.
+  3. **Improper HTTP response status codes:** Returning raw objects/strings always yields `200 OK` instead of proper semantic status codes (`404 Not Found` when a product does not exist, and `204 No Content` upon successful deletion).
+
+* **Fixed Code:**
+```java
+@RestController
+@RequestMapping("/api/products")
+public class ProductController {
+
+    @Autowired
+    private ProductRepository repo;
 
     @GetMapping("/{id}")
     public ResponseEntity<Product> get(@PathVariable Long id) {
