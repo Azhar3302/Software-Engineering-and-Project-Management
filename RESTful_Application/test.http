@@ -1,0 +1,32 @@
+### 1. Add a Student
+POST http://localhost:8080/api/students
+Content-Type: application/json
+
+{
+  "id": 101,
+  "name": "Rahim Ahmed",
+  "email": "rahim@gmail.com",
+  "department": "CSE",
+  "semester": "5th"
+}
+
+### 2. Get All Students
+GET http://localhost:8080/api/students
+
+### 3. Get Student by ID
+GET http://localhost:8080/api/students/101
+
+### 4. Update Student
+PUT http://localhost:8080/api/students/101
+Content-Type: application/json
+
+{
+  "id": 101,
+  "name": "Rahim Ahmed",
+  "email": "rahim.ahmed@gmail.com",
+  "department": "CSE",
+  "semester": "6th"
+}
+
+### 5. Delete Student
+DELETE http://localhost:8080/api/students/101
