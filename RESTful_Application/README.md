@@ -10,8 +10,6 @@ A RESTful web application built with **Java** and **Spring Boot** that performs 
 
 ## 1. What to Download
 
-Before starting, download and install the following tools:
-
 1. **Java Development Kit (JDK 17 or 21)**
    * Download from [Adoptium (Eclipse Temurin)](https://adoptium.net/) or [Oracle JDK](https://www.oracle.com/java/technologies/downloads/).
    * Verify installation by running `java -version` in your terminal/command prompt.
